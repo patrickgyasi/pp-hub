@@ -695,6 +695,228 @@ async function verifyOwnerPassword(password, storedHash) {
         error: "Unauthorized"
       }, 401);
     }
+    
+// ========================================
+// PP HUB OWNER DIVISION REGISTRY
+// ========================================
+
+if (
+  url.pathname === "/owner/divisions" &&
+  ["GET", "PATCH"].includes(request.method)
+) {
+  if (!env.DB) {
+    return respond({
+      success: false,
+      error: "Database binding missing"
+    }, 503);
+  }
+
+  const session = await getOwnerSession(request, env);
+
+  if (!session || session.role !== "owner") {
+    return respond({
+      success: false,
+      error: "Owner authentication required"
+    }, 401);
+  }
+
+  // Read the current division registry.
+  if (request.method === "GET") {
+    try {
+      const result = await env.DB.prepare(`
+        SELECT
+          id,
+          division_key,
+          name,
+          description,
+          development_status,
+          publication_status,
+          visitor_access,
+          sort_order,
+          updated_at
+        FROM pph_divisions
+        ORDER BY sort_order ASC
+      `).all();
+
+      return respond({
+        success: true,
+        divisions: result.results || []
+      });
+    } catch {
+      return respond({
+        success: false,
+        error: "Division registry retrieval failed"
+      }, 500);
+    }
+  }
+
+  // Changes require same-origin validation and CSRF protection.
+  if (!ownerOriginIsValid(request, env)) {
+    return respond({
+      success: false,
+      error: "Forbidden origin"
+    }, 403);
+  }
+
+  if (!csrfIsValid(request)) {
+    return respond({
+      success: false,
+      error: "CSRF verification failed"
+    }, 403);
+  }
+
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return respond({
+      success: false,
+      error: "Valid JSON body required"
+    }, 400);
+  }
+
+  const divisionKey =
+    typeof body?.division_key === "string"
+      ? body.division_key.trim()
+      : "";
+
+  const developmentStatus = body?.development_status;
+  const publicationStatus = body?.publication_status;
+  const visitorAccess = body?.visitor_access;
+
+  const allowedDevelopment = [
+    "planned",
+    "building",
+    "testing",
+    "ready"
+  ];
+
+  const allowedPublication = [
+    "private",
+    "public",
+    "suspended"
+  ];
+
+  const allowedVisitorAccess = [
+    "open",
+    "restricted",
+    "maintenance"
+  ];
+
+  if (
+    !divisionKey ||
+    !allowedDevelopment.includes(developmentStatus) ||
+    !allowedPublication.includes(publicationStatus) ||
+    !allowedVisitorAccess.includes(visitorAccess)
+  ) {
+    return respond({
+      success: false,
+      error: "Invalid division settings"
+    }, 400);
+  }
+
+  try {
+    const before = await env.DB.prepare(`
+      SELECT
+        id,
+        division_key,
+        name,
+        development_status,
+        publication_status,
+        visitor_access,
+        updated_at
+      FROM pph_divisions
+      WHERE division_key = ?
+      LIMIT 1
+    `).bind(divisionKey).first();
+
+    if (!before) {
+      return respond({
+        success: false,
+        error: "Division not found"
+      }, 404);
+    }
+
+    const now = new Date().toISOString();
+
+    const after = {
+      ...before,
+      development_status: developmentStatus,
+      publication_status: publicationStatus,
+      visitor_access: visitorAccess,
+      updated_at: now
+    };
+
+    const results = await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE pph_divisions
+        SET
+          development_status = ?,
+          publication_status = ?,
+          visitor_access = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND updated_at = ?
+      `).bind(
+        developmentStatus,
+        publicationStatus,
+        visitorAccess,
+        now,
+        before.id,
+        before.updated_at
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO pph_registry_audit (
+          actor_user_id,
+          action,
+          entity_type,
+          entity_id,
+          before_json,
+          after_json
+        )
+        SELECT ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1
+          FROM pph_divisions
+          WHERE id = ?
+            AND updated_at = ?
+        )
+      `).bind(
+        session.user_id,
+        "division.updated",
+        "division",
+        before.id,
+        JSON.stringify(before),
+        JSON.stringify(after),
+        before.id,
+        now
+      )
+    ]);
+
+    if (results[0].meta.changes !== 1) {
+      return respond({
+        success: false,
+        error: "Division changed during this request. Reload and try again."
+      }, 409);
+    }
+
+    return respond({
+      success: true,
+      message: "Division settings updated",
+      division: after,
+      auditRecorded: results[1].meta.changes === 1
+    });
+
+  } catch {
+    return respond({
+      success: false,
+      error: "Division update failed"
+    }, 500);
+  }
+}
+
 // PUBLIC PRODUCT API
 // Only active products are visible to customers.
 
