@@ -2,20 +2,27 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    const allowedOrigin = env.PPHUB_ALLOWED_ORIGIN || "";
+    
+const allowedOrigins = [
+  env.PPHUB_ALLOWED_ORIGIN,
+  env.PPHUB_PREVIEW_ORIGIN
+].filter(Boolean);
+
+const isAllowedOrigin = (origin) =>
+  Boolean(origin && allowedOrigins.includes(origin));
 
 const corsHeaders = () => {
   const headers = {};
-
   const origin = request.headers.get("Origin");
 
-  if (origin && allowedOrigin && origin === allowedOrigin) {
-    headers["Access-Control-Allow-Origin"] = allowedOrigin;
+  if (isAllowedOrigin(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
     headers["Vary"] = "Origin";
   }
 
   return headers;
 };
+
 
 const respond = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -31,19 +38,18 @@ if (request.method === "OPTIONS") {
   const headers = corsHeaders();
 
   if (
-    request.headers.get("Origin") &&
-    allowedOrigin &&
-    request.headers.get("Origin") !== allowedOrigin
-  ) {
-    return new Response(null, { status: 403 });
-  }
+  request.headers.get("Origin") &&
+  !isAllowedOrigin(request.headers.get("Origin"))
+) {
+  return new Response(null, { status: 403 });
+}
 
   return new Response(null, {
     status: 204,
     headers: {
       ...headers,
       "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token",
       "Access-Control-Max-Age": "86400"
     }
   });
@@ -165,11 +171,7 @@ async function getOwnerSession(request, env) {
 function ownerOriginIsValid(request, env) {
   const origin = request.headers.get("Origin");
 
-  return Boolean(
-    origin &&
-    env.PPHUB_ALLOWED_ORIGIN &&
-    origin === env.PPHUB_ALLOWED_ORIGIN
-  );
+  return isAllowedOrigin(origin);
 }
 
     const requireAdmin = () =>
