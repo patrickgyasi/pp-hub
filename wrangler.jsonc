@@ -3,6 +3,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pp-hub-api",
   "main": "worker.js",
+"vars": {
+  "PPHUB_ALLOWED_ORIGIN": "https://pp-hub-private.pages.dev",
+  "PPHUB_PREVIEW_ORIGIN": "https://ppub-foundation-v1.pp-hub-private.pages.dev"
+},
   "compatibility_date": "2026-11-01",
   "d1_databases": [
     {
