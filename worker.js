@@ -700,6 +700,426 @@ async function verifyOwnerPassword(password, storedHash) {
 // PP HUB OWNER DIVISION REGISTRY
 // ========================================
 
+// ========================================
+// PP HUB OWNER REGISTRY: CREATE DIVISION
+// ========================================
+
+if (
+  request.method === "POST" &&
+  url.pathname === "/owner/divisions"
+) {
+  if (!env.DB) {
+    return respond({
+      success: false,
+      error: "Database binding missing"
+    }, 503);
+  }
+
+  const session = await getOwnerSession(request, env);
+
+  if (!session || session.role !== "owner") {
+    return respond({
+      success: false,
+      error: "Owner authentication required"
+    }, 401);
+  }
+
+  if (!ownerOriginIsValid(request, env)) {
+    return respond({
+      success: false,
+      error: "Forbidden origin"
+    }, 403);
+  }
+
+  if (!csrfIsValid(request)) {
+    return respond({
+      success: false,
+      error: "CSRF verification failed"
+    }, 403);
+  }
+
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return respond({
+      success: false,
+      error: "Valid JSON body required"
+    }, 400);
+  }
+
+  const divisionKey =
+    typeof body?.division_key === "string"
+      ? body.division_key.trim()
+      : "";
+
+  const name =
+    typeof body?.name === "string"
+      ? body.name.trim()
+      : "";
+
+  const description =
+    typeof body?.description === "string"
+      ? body.description.trim()
+      : null;
+
+  if (
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(divisionKey) ||
+    !name ||
+    name.length > 120 ||
+    (description && description.length > 2000)
+  ) {
+    return respond({
+      success: false,
+      error: "Invalid division details"
+    }, 400);
+  }
+
+  const developmentStatus = body.development_status ?? "planned";
+  const publicationStatus = body.publication_status ?? "private";
+  const visitorAccess = body.visitor_access ?? "restricted";
+
+  if (
+    !["planned", "building", "testing", "ready"]
+      .includes(developmentStatus) ||
+    !["private", "public", "suspended"]
+      .includes(publicationStatus) ||
+    !["open", "restricted", "maintenance"]
+      .includes(visitorAccess)
+  ) {
+    return respond({
+      success: false,
+      error: "Invalid division status"
+    }, 400);
+  }
+
+  try {
+    const existing = await env.DB.prepare(`
+      SELECT id
+      FROM pph_divisions
+      WHERE division_key = ?
+      LIMIT 1
+    `).bind(divisionKey).first();
+
+    if (existing) {
+      return respond({
+        success: false,
+        error: "Division key already exists"
+      }, 409);
+    }
+
+    const now = new Date().toISOString();
+
+    const results = await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO pph_divisions (
+          division_key,
+          name,
+          description,
+          development_status,
+          publication_status,
+          visitor_access,
+          sort_order,
+          created_at,
+          updated_at
+        )
+        SELECT ?, ?, ?, ?, ?, ?,
+          COALESCE(MAX(sort_order), 0) + 1,
+          ?, ?
+        FROM pph_divisions
+      `).bind(
+        divisionKey,
+        name,
+        description,
+        developmentStatus,
+        publicationStatus,
+        visitorAccess,
+        now,
+        now
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO pph_registry_audit (
+          actor_user_id,
+          action,
+          entity_type,
+          entity_id,
+          before_json,
+          after_json
+        )
+        SELECT ?, ?, ?, id, NULL, ?
+        FROM pph_divisions
+        WHERE division_key = ?
+      `).bind(
+        session.user_id,
+        "division.created",
+        "division",
+        JSON.stringify({
+          division_key: divisionKey,
+          name,
+          description,
+          development_status: developmentStatus,
+          publication_status: publicationStatus,
+          visitor_access: visitorAccess
+        }),
+        divisionKey
+      )
+    ]);
+
+    if (
+      results[0].meta.changes !== 1 ||
+      results[1].meta.changes !== 1
+    ) {
+      throw new Error("Division registration or audit failed");
+    }
+
+    const division = await env.DB.prepare(`
+      SELECT *
+      FROM pph_divisions
+      WHERE division_key = ?
+      LIMIT 1
+    `).bind(divisionKey).first();
+
+    return respond({
+      success: true,
+      message: "Division registered",
+      division
+    }, 201);
+
+  } catch {
+    return respond({
+      success: false,
+      error: "Division registration failed"
+    }, 500);
+  }
+}
+
+
+// ========================================
+// PP HUB OWNER REGISTRY: CREATE APPLICATION
+// ========================================
+
+if (
+  request.method === "POST" &&
+  url.pathname === "/owner/applications"
+) {
+  if (!env.DB) {
+    return respond({
+      success: false,
+      error: "Database binding missing"
+    }, 503);
+  }
+
+  const session = await getOwnerSession(request, env);
+
+  if (!session || session.role !== "owner") {
+    return respond({
+      success: false,
+      error: "Owner authentication required"
+    }, 401);
+  }
+
+  if (!ownerOriginIsValid(request, env)) {
+    return respond({
+      success: false,
+      error: "Forbidden origin"
+    }, 403);
+  }
+
+  if (!csrfIsValid(request)) {
+    return respond({
+      success: false,
+      error: "CSRF verification failed"
+    }, 403);
+  }
+
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return respond({
+      success: false,
+      error: "Valid JSON body required"
+    }, 400);
+  }
+
+  const divisionKey =
+    typeof body?.division_key === "string"
+      ? body.division_key.trim()
+      : "";
+
+  const applicationKey =
+    typeof body?.application_key === "string"
+      ? body.application_key.trim()
+      : "";
+
+  const name =
+    typeof body?.name === "string"
+      ? body.name.trim()
+      : "";
+
+  const route =
+    typeof body?.route === "string"
+      ? body.route.trim()
+      : "";
+
+  const description =
+    typeof body?.description === "string"
+      ? body.description.trim()
+      : null;
+
+  if (
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(divisionKey) ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(applicationKey) ||
+    !name ||
+    name.length > 120 ||
+    !/^\/[a-z0-9/_-]*$/.test(route) ||
+    (description && description.length > 2000)
+  ) {
+    return respond({
+      success: false,
+      error: "Invalid application details"
+    }, 400);
+  }
+
+  const developmentStatus = body.development_status ?? "planned";
+  const publicationStatus = body.publication_status ?? "private";
+  const visitorAccess = body.visitor_access ?? "restricted";
+
+  if (
+    !["planned", "building", "testing", "ready"]
+      .includes(developmentStatus) ||
+    !["private", "public", "suspended"]
+      .includes(publicationStatus) ||
+    !["open", "restricted", "maintenance"]
+      .includes(visitorAccess)
+  ) {
+    return respond({
+      success: false,
+      error: "Invalid application status"
+    }, 400);
+  }
+
+  try {
+    const division = await env.DB.prepare(`
+      SELECT id
+      FROM pph_divisions
+      WHERE division_key = ?
+      LIMIT 1
+    `).bind(divisionKey).first();
+
+    if (!division) {
+      return respond({
+        success: false,
+        error: "Parent division not found"
+      }, 404);
+    }
+
+    const existing = await env.DB.prepare(`
+      SELECT id
+      FROM pph_applications
+      WHERE application_key = ?
+         OR route = ?
+      LIMIT 1
+    `).bind(applicationKey, route).first();
+
+    if (existing) {
+      return respond({
+        success: false,
+        error: "Application key or route already exists"
+      }, 409);
+    }
+
+    const now = new Date().toISOString();
+
+    const results = await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO pph_applications (
+          division_id,
+          application_key,
+          name,
+          description,
+          route,
+          development_status,
+          publication_status,
+          visitor_access,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        division.id,
+        applicationKey,
+        name,
+        description,
+        route,
+        developmentStatus,
+        publicationStatus,
+        visitorAccess,
+        now,
+        now
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO pph_registry_audit (
+          actor_user_id,
+          action,
+          entity_type,
+          entity_id,
+          before_json,
+          after_json
+        )
+        SELECT ?, ?, ?, id, NULL, ?
+        FROM pph_applications
+        WHERE application_key = ?
+      `).bind(
+        session.user_id,
+        "application.created",
+        "application",
+        JSON.stringify({
+          division_id: division.id,
+          application_key: applicationKey,
+          name,
+          description,
+          route,
+          development_status: developmentStatus,
+          publication_status: publicationStatus,
+          visitor_access: visitorAccess
+        }),
+        applicationKey
+      )
+    ]);
+
+    if (
+      results[0].meta.changes !== 1 ||
+      results[1].meta.changes !== 1
+    ) {
+      throw new Error("Application registration or audit failed");
+    }
+
+    const application = await env.DB.prepare(`
+      SELECT *
+      FROM pph_applications
+      WHERE application_key = ?
+      LIMIT 1
+    `).bind(applicationKey).first();
+
+    return respond({
+      success: true,
+      message: "Application registered",
+      application
+    }, 201);
+
+  } catch {
+    return respond({
+      success: false,
+      error: "Application registration failed"
+    }, 500);
+  }
+}
+
 if (
   url.pathname === "/owner/divisions" &&
   ["GET", "PATCH"].includes(request.method)
