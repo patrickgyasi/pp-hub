@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pp-hub-api-dev",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "vars": {
+    "PPHUB_ALLOWED_ORIGIN": "https://pp-hub-private-dev.pages.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pp-hub-ecommerce-dev",
+      "database_id": "f76de36b-cf1a-423b-b1ba-60fbb5958732"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "pp-hub-product-media-dev"
+    }
+  ]
+}

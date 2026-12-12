@@ -1,0 +1,69 @@
+name: PP HUB E-commerce Development Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Choose migration operation"
+        required: true
+        type: choice
+        options:
+          - inspect
+          - apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pphub-ecommerce-dev-migration
+  cancel-in-progress: false
+
+jobs:
+  migration:
+    name: Development D1 Migration
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: PP_HUB_DEVELOPMENT
+
+      - name: Verify branch and development database
+        run: |
+          test "$GITHUB_REF_NAME" = "PP_HUB_DEVELOPMENT"
+          grep -q 'f76de36b-cf1a-423b-b1ba-60fbb5958732' wrangler.dev.jsonc
+          ! grep -q '5920717a-b096-4db0-9bca-bc7d9fc612f2' wrangler.dev.jsonc
+          test -f migrations/0001_ecommerce_foundation.sql
+          echo "Development target verified."
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Verify Wrangler
+        run: wrangler --version
+
+      - name: Inspect pending migrations
+        if: inputs.operation == 'inspect'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler d1 migrations list pp-hub-ecommerce-dev \
+            --remote \
+            --config wrangler.dev.jsonc
+
+      - name: Apply development migrations
+        if: inputs.operation == 'apply'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler d1 migrations apply pp-hub-ecommerce-dev \
+            --remote \
+            --config wrangler.dev.jsonc
