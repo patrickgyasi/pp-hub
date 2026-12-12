@@ -34,7 +34,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "PP_HUB_DEVELOPMENT"
           grep -q 'f76de36b-cf1a-423b-b1ba-60fbb5958732' wrangler.dev.jsonc
           ! grep -q '5920717a-b096-4db0-9bca-bc7d9fc612f2' wrangler.dev.jsonc
-          test -f migrations/0001_ecommerce_foundation.sql
+          test -f migrations/ecommerce/0001_ecommerce_foundation.sql
           echo "Development target verified."
 
       - name: Set up Node.js

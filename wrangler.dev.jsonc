@@ -10,7 +10,8 @@
     {
       "binding": "DB",
       "database_name": "pp-hub-ecommerce-dev",
-      "database_id": "f76de36b-cf1a-423b-b1ba-60fbb5958732"
+      "database_id": "f76de36b-cf1a-423b-b1ba-60fbb5958732",
+      "migrations_dir": "migrations/ecommerce"
     }
   ],
   "r2_buckets": [
