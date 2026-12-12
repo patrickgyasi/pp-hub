@@ -1,0 +1,19 @@
+# Local SQLite databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Local backup files
+*.save
+*.before-*
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Local Wrangler state
+.wrangler/

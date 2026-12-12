@@ -9,10 +9,15 @@
   "d1_databases": [
     {
       "binding": "DB",
+      "database_name": "pp-hub-central-dev",
+      "database_id": "2883e653-08f4-4dfc-ae5d-958cb838a6c1",
+      "migrations_dir": "migrations/central"
+    },
+    {
+      "binding": "ECOMMERCE_DB",
       "database_name": "pp-hub-ecommerce-dev",
       "database_id": "f76de36b-cf1a-423b-b1ba-60fbb5958732",
-      "migrations_dir": "migrations/ecommerce",
-      "migrations_pattern": "migrations/ecommerce/*.sql"
+      "migrations_dir": "migrations/ecommerce"
     }
   ],
   "r2_buckets": [

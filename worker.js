@@ -1344,7 +1344,7 @@ if (
   request.method === "GET" &&
   url.pathname === "/products"
 ) {
-  if (!env.DB) {
+  if (!env.ECOMMERCE_DB) {
     return respond({
       success: false,
       error: "Database binding missing"
@@ -1411,7 +1411,7 @@ if (
 
     values.push(limitValue, offsetValue);
 
-    const result = await env.DB.prepare(sql)
+    const result = await env.ECOMMERCE_DB.prepare(sql)
       .bind(...values)
       .all();
 
@@ -1441,7 +1441,7 @@ if (category) {
   countValues.push(category);
 }
 
-const countResult = await env.DB.prepare(countSql)
+const countResult = await env.ECOMMERCE_DB.prepare(countSql)
   .bind(...countValues)
   .first();
     return respond({
