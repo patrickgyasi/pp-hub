@@ -1,0 +1,87 @@
+
+name: PP HUB Development Worker Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pphub-api-dev-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Isolated Development Worker
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: PP_HUB_DEVELOPMENT
+
+      - name: Verify branch and development resources
+        shell: bash
+        run: |
+          test "$GITHUB_REF_NAME" = "PP_HUB_DEVELOPMENT"
+          test "$(git branch --show-current)" = "PP_HUB_DEVELOPMENT"
+
+          node <<'NODE'
+          const fs = require("fs");
+          const config = fs.readFileSync("wrangler.dev.jsonc", "utf8");
+
+          const required = [
+            '"name": "pp-hub-api-dev"',
+            '"database_name": "pp-hub-central-dev"',
+            '"database_id": "2883e653-08f4-4dfc-ae5d-958cb838a6c1"',
+            '"binding": "ECOMMERCE_DB"',
+            '"database_name": "pp-hub-ecommerce-dev"',
+            '"database_id": "f76de36b-cf1a-423b-b1ba-60fbb5958732"',
+            '"bucket_name": "pp-hub-product-media-dev"'
+          ];
+
+          for (const item of required) {
+            if (!config.includes(item)) {
+              throw new Error(`Missing development configuration: ${item}`);
+            }
+          }
+
+          const forbidden = [
+            "5920717a-b096-4db0-9bca-bc7d9fc612f2",
+            "pp-hub-product-media"
+          ];
+
+          for (const item of forbidden) {
+            if (config.includes(item)) {
+              throw new Error(`Production resource detected: ${item}`);
+            }
+          }
+
+          if (config.includes("JUMIA_LIVE_REFRESH_ENABLED")) {
+            throw new Error("Jumia live refresh must remain disabled.");
+          }
+
+          console.log("Development deployment safeguards passed.");
+          NODE
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Verify Wrangler
+        run: wrangler --version
+
+      - name: Deploy development Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler deploy \
+            --config wrangler.dev.jsonc
+
