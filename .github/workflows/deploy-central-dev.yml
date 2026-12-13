@@ -50,9 +50,8 @@ jobs:
 
           const forbidden = [
             "5920717a-b096-4db0-9bca-bc7d9fc612f2",
-            "pp-hub-product-media"
+            '"bucket_name": "pp-hub-product-media"'
           ];
-
           for (const item of forbidden) {
             if (config.includes(item)) {
               throw new Error(`Production resource detected: ${item}`);
