@@ -4,7 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
   "vars": {
-    "PPHUB_ALLOWED_ORIGIN": "https://2dcd6ca4.pp-hub-private.pages.dev"
+    "PPHUB_ALLOWED_ORIGIN": "https://pphub-dev.pp-hub-private.pages.dev"
   },
   "d1_databases": [
     {
