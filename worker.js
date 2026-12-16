@@ -474,13 +474,20 @@ async function verifyOwnerPassword(password, storedHash) {
           );
         }
 
+        const passwordDiagnostics = {
+          characterCount: password.length,
+          utf8ByteCount: new TextEncoder().encode(password).length,
+          hasLeadingWhitespace: password !== password.trimStart(),
+          hasTrailingWhitespace: password !== password.trimEnd()
+        };
+
         console.log("[PPHUB DEV AUTH DIAGNOSTICS]", {
           ownerFound,
           ownerActive,
           ownerRoleValid,
-          passwordHashValid
+          passwordHashValid,
+          passwordDiagnostics
         });
-
         const passwordValid =
           ownerFound &&
           ownerActive &&
