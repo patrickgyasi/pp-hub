@@ -456,43 +456,13 @@ async function verifyOwnerPassword(password, storedHash) {
           WHERE email = ?
           LIMIT 1
         `).bind(email).first();
+        const passwordValid = Boolean(
+          user &&
+          user.active === 1 &&
+          user.role === "owner" &&
+          await verifyOwnerPassword(password, user.password_hash)
+        );
 
-        const ownerFound = Boolean(user);
-        const ownerActive = user?.active === 1;
-        const ownerRoleValid = user?.role === "owner";
-
-        let passwordHashValid = false;
-
-        if (
-          ownerFound &&
-          ownerActive &&
-          ownerRoleValid
-        ) {
-          passwordHashValid = await verifyOwnerPassword(
-            password,
-            user.password_hash
-          );
-        }
-
-        const passwordDiagnostics = {
-          characterCount: password.length,
-          utf8ByteCount: new TextEncoder().encode(password).length,
-          hasLeadingWhitespace: password !== password.trimStart(),
-          hasTrailingWhitespace: password !== password.trimEnd()
-        };
-
-        console.log("[PPHUB DEV AUTH DIAGNOSTICS]", {
-          ownerFound,
-          ownerActive,
-          ownerRoleValid,
-          passwordHashValid,
-          passwordDiagnostics
-        });
-        const passwordValid =
-          ownerFound &&
-          ownerActive &&
-          ownerRoleValid &&
-          passwordHashValid;
         if (!passwordValid) {
           await env.DB.prepare(`
             INSERT INTO pph_login_attempts (
